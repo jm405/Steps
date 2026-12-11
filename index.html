@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Steps Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff;
+    --text-1: #191919; --text-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --good: #006c10; --bad: #b42324;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+    --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+    --wash: rgba(11,11,11,0.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919;
+      --text-1: #efefef; --text-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --good: #53c556; --bad: #eb6263;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+      --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+      --wash: rgba(255,255,255,0.06);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text-1);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  .muted { color: var(--text-2); }
+  .small { font-size: 12px; }
+  h2 { font-size: 15px; margin: 0 0 2px; font-weight: 600; }
+  .sub { color: var(--text-2); font-size: 12px; margin: 0 0 10px; }
+
+  /* Filter row */
+  .filters { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+             padding: 12px 14px; background: var(--surface); border: 1px solid var(--border);
+             border-radius: 10px; margin-bottom: 16px; }
+  @media (min-width: 900px) { .filters { position: sticky; top: 0; z-index: 5; } }
+  .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .group > .lbl { color: var(--text-2); font-size: 12px; margin-right: 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--text-1); padding: 5px 9px;
+                font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button:hover { background: var(--wash); }
+  .seg button[aria-pressed="true"] { background: var(--text-1); color: var(--surface); font-weight: 600; }
+  input[type=date], input[type=number] { font: inherit; font-size: 13px; padding: 4px 6px; color: var(--text-1);
+             background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+  input[type=number] { width: 84px; }
+  .person-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+                   border: 1px solid var(--border); border-radius: 999px; cursor: pointer; user-select: none; }
+  .person-toggle input { margin: 0; }
+  .key { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  button.btn { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+               border: 1px solid var(--border); background: var(--surface); color: var(--text-1); }
+  button.btn:hover { background: var(--wash); }
+  .spacer { flex: 1; }
+
+  /* Cards */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .kpi-head .key { width: 18px; height: 4px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+  .kpi .v { font-size: 22px; font-weight: 650; }
+  .kpi .l { color: var(--text-2); font-size: 12px; }
+  .kpi .d { font-size: 12px; color: var(--text-2); }
+  .up { color: var(--good); } .down { color: var(--bad); }
+
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
+  .wide { margin-bottom: 16px; }
+  .chart-box { position: relative; height: 300px; }
+  .wide .chart-box { height: 360px; }
+  .loading .chart-box, .loading .kpis { opacity: .55; transition: opacity .2s; }
+
+  .h2h { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+  .h2h .big { font-size: 26px; font-weight: 650; }
+  .bar100 { display: flex; height: 14px; border-radius: 4px; overflow: hidden; gap: 2px; min-width: 240px; flex: 1; }
+
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-2); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+  .table-wrap { max-height: 420px; overflow: auto; }
+  details > summary { cursor: pointer; font-weight: 600; }
+
+  .notice { padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border);
+            background: var(--surface); margin-bottom: 16px; }
+  .notice.error { border-color: var(--bad); }
+  .notice ol { margin: 6px 0 8px 18px; padding: 0; }
+  .demo-banner { background: #fbb315; color: #0b0b0b; padding: 6px 12px; border-radius: 8px; font-weight: 600; margin-bottom: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1 id="title">Daily steps</h1>
+    <span class="muted small" id="status">Loading…</span>
+  </header>
+
+  <div id="demoBanner" class="demo-banner" hidden>Demo mode — showing made-up data, not your sheet.</div>
+  <div id="notice" class="notice error" hidden></div>
+
+  <section class="filters" id="filters" hidden>
+    <div class="group">
+      <span class="lbl">Range</span>
+      <div class="seg" id="rangeSeg">
+        <button data-range="7">7d</button><button data-range="30">30d</button>
+        <button data-range="90">90d</button><button data-range="182">6m</button>
+        <button data-range="365">1y</button><button data-range="all">All</button>
+      </div>
+      <input type="date" id="fromDate" aria-label="From date"> <span class="muted">to</span>
+      <input type="date" id="toDate" aria-label="To date">
+    </div>
+    <div class="group">
+      <span class="lbl">Rolling avg (days)</span>
+      <input type="number" id="rollN" min="2" max="60" step="1" value="5">
+    </div>
+    <div class="group">
+      <span class="lbl">Daily goal</span>
+      <input type="number" id="goal" min="0" step="500" value="10000">
+    </div>
+    <div class="group" id="peopleGroup"><span class="lbl">People</span></div>
+    <label class="group small"><input type="checkbox" id="showDaily" checked> daily values</label>
+    <span class="spacer"></span>
+    <button class="btn" id="refreshBtn" title="Re-read the Google Sheet">↻ Refresh</button>
+  </section>
+
+  <div id="content" hidden>
+    <section class="kpis" id="kpis"></section>
+
+    <section class="card wide">
+      <h2>Steps per day</h2>
+      <p class="sub" id="dailySub"></p>
+      <div class="chart-box"><canvas id="cDaily" aria-label="Daily steps with rolling average"></canvas></div>
+    </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>Weekly average</h2>
+        <p class="sub">Mean steps per logged day, weeks starting Monday. Dashed line: daily goal</p>
+        <div class="chart-box"><canvas id="cWeekly"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Monthly average</h2>
+        <p class="sub">Mean steps per logged day, by calendar month. Dashed line: daily goal</p>
+        <div class="chart-box"><canvas id="cMonthly"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card wide" id="h2hCard">
+      <h2>Head to head</h2>
+      <p class="sub">Days in the selected range where both people logged steps</p>
+      <div class="h2h" id="h2h"></div>
+    </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>Cumulative steps</h2>
+        <p class="sub">Running total from the start of the selected range</p>
+        <div class="chart-box"><canvas id="cCum"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Average by day of week</h2>
+        <p class="sub">Mean steps per logged day. Dashed line: daily goal</p>
+        <div class="chart-box"><canvas id="cDow"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>Distribution of daily steps</h2>
+        <p class="sub">Number of days in each 2,000-step band</p>
+        <div class="chart-box"><canvas id="cHist"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Monthly records</h2>
+        <p class="sub">Best and lowest single day in each month</p>
+        <div class="table-wrap" id="recordsTable"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Data table</summary>
+        <p class="sub" style="margin-top:6px">Latest first. Blank = no entry that day.
+          <button class="btn" id="dlBtn" style="margin-left:8px">Download CSV</button></p>
+        <div class="table-wrap" id="dataTable"></div>
+      </details>
+    </section>
+    <p class="muted small" style="margin-top:16px">Data source: <a id="srcLink" target="_blank" rel="noopener">Google Sheet</a>.
+      The page re-reads the sheet each time it opens and every 10 minutes while it's open.</p>
+  </div>
+</main>
+
+<script>
+/* ===================== CONFIGURATION — edit these ===================== */
+const CONFIG = {
+  // From the sheet URL: https://docs.google.com/spreadsheets/d/<SHEET_ID>/edit#gid=<GID>
+  SHEET_ID: "16I5Xg53wAA70wBclOwo-qbnhyWpPTsqhG6KTY8jfy0Q",
+  GID: "0",                    // which tab (gid) to read
+  CSV_URL: "",                 // optional: a "Publish to web" CSV link; overrides SHEET_ID/GID
+  TITLE: "Daily steps",
+  DATE_ORDER: "DMY",           // for ambiguous dates like 03/04/2026: "DMY" (UK) or "MDY" (US)
+  PEOPLE: [],                  // optional: restrict to these column names, e.g. ["James", "Sam"]
+  DEFAULT_RANGE: "90",         // "7", "30", "90", "182", "365" or "all"
+  DEFAULT_ROLLING: 5,
+  DEFAULT_GOAL: 10000,
+  AUTO_REFRESH_MINUTES: 10,
+};
+/* ====================================================================== */
+
+const DAY = 86400000;
+const $ = id => document.getElementById(id);
+const nf = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+const fmt = v => (v == null || isNaN(v)) ? "–" : nf.format(Math.round(v));
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const DOW = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const dayFromUTC = (y, m, d) => Math.round(Date.UTC(y, m, d) / DAY);
+const toDate = di => new Date(di * DAY);
+const isoDay = di => toDate(di).toISOString().slice(0, 10);
+const label = di => { const d = toDate(di); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`; };
+const longLabel = di => { const d = toDate(di); return `${DOW[(d.getUTCDay()+6)%7]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const seriesColor = i => css(`--s${(i % 8) + 1}`);
+
+/* ---------- CSV ---------- */
+function parseCSV(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i+1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i+1] === "\n") i++;
+      row.push(f); rows.push(row); row = []; f = "";
+    } else f += c;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows.map(r => r.map(s => s.trim()));
+}
+
+/* ---------- Dates ---------- */
+const MON_IDX = s => { const i = MONTHS.findIndex(m => s.toLowerCase().startsWith(m.toLowerCase())); return i; };
+function parseDate(s, order) {
+  if (!s) return null;
+  let m;
+  if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return dayFromUTC(+m[1], +m[2]-1, +m[3]);
+  if ((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/))) {
+    let y = +m[3]; if (y < 100) y += 2000;
+    const [d, mo] = order === "MDY" ? [+m[2], +m[1]] : [+m[1], +m[2]];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return dayFromUTC(y, mo-1, d);
+  }
+  if ((m = s.match(/(\d{1,2})(?:st|nd|rd|th)?[\s-]+([A-Za-z]{3,})\.?,?[\s-]+(\d{2,4})/))) {
+    const mo = MON_IDX(m[2]); let y = +m[3]; if (y < 100) y += 2000;
+    if (mo >= 0) return dayFromUTC(y, mo, +m[1]);
+  }
+  if ((m = s.match(/([A-Za-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/))) {
+    const mo = MON_IDX(m[1]); if (mo >= 0) return dayFromUTC(+m[3], mo, +m[2]);
+  }
+  return null;
+}
+function detectOrder(cells) {
+  for (const s of cells) {
+    const m = s && s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-]\d{2,4}$/);
+    if (!m) continue;
+    if (+m[1] > 12) return "DMY";
+    if (+m[2] > 12) return "MDY";
+  }
+  return CONFIG.DATE_ORDER;
+}
+function parseNum(s) {
+  if (s == null) return null;
+  const t = String(s).replace(/[,\s ]/g, "");
+  if (t === "" || !/^-?\d+(\.\d+)?$/.test(t)) return null;
+  return +t;
+}
+
+/* ---------- Turn the sheet into {days, people:[{name, values: Map(day→steps)}]} ---------- */
+function buildModel(rows) {
+  rows = rows.filter(r => r.some(c => c !== ""));
+  if (rows.length < 2) throw new Error("The sheet looks empty.");
+  // Header row = the row just above the first row that contains a date.
+  let hdr = 0;
+  for (let i = 1; i < Math.min(rows.length, 15); i++) {
+    if (rows[i].some(c => parseDate(c, CONFIG.DATE_ORDER) != null)) { hdr = i - 1; break; }
+  }
+  const header = rows[hdr].map((h, i) => h || `Column ${i+1}`);
+  const body = rows.slice(hdr + 1);
+  const ncol = Math.max(...rows.map(r => r.length));
+  const col = j => body.map(r => r[j] ?? "");
+
+  // Date column: prefer a header called date/day, else the column with most parseable dates.
+  let dateCol = -1, best = 0;
+  for (let j = 0; j < ncol; j++) {
+    const c = col(j), ord = detectOrder(c);
+    const n = c.filter(s => parseDate(s, ord) != null).length;
+    const bonus = /date|day/i.test(header[j] || "") ? 0.5 : 0;
+    if (n + bonus > best) { best = n + bonus; dateCol = j; }
+  }
+  if (dateCol < 0 || best < 1) throw new Error("Couldn't find a column of dates.");
+  const order = detectOrder(col(dateCol));
+  const dates = col(dateCol).map(s => parseDate(s, order));
+
+  const skip = /^(total|sum|average|avg|mean|notes?|comments?|week|month|weekday|day of week)$/i;
+  const numericCols = [], textCols = [];
+  for (let j = 0; j < ncol; j++) {
+    if (j === dateCol) continue;
+    const c = col(j).filter((s, i) => dates[i] != null && s !== "");
+    if (!c.length) continue;
+    const numShare = c.filter(s => parseNum(s) != null).length / c.length;
+    if (numShare >= 0.8) numericCols.push(j); else textCols.push(j);
+  }
+
+  const people = [];
+  // Long format: Date | Name | Steps (a text column with a handful of distinct names + one numeric column)
+  const nameCol = textCols.find(j => {
+    const u = new Set(col(j).filter(Boolean)); return u.size >= 1 && u.size <= 12;
+  });
+  if (nameCol != null && numericCols.length === 1) {
+    const vc = numericCols[0], map = new Map();
+    body.forEach((r, i) => {
+      const d = dates[i], name = r[nameCol], v = parseNum(r[vc]);
+      if (d == null || !name || v == null) return;
+      if (!map.has(name)) map.set(name, new Map());
+      const m = map.get(name); m.set(d, (m.get(d) || 0) + v);
+    });
+    for (const [name, values] of map) people.push({ name, values });
+  } else {
+    for (const j of numericCols) {
+      const name = header[j];
+      if (skip.test(name)) continue;
+      const values = new Map();
+      body.forEach((r, i) => {
+        const d = dates[i], v = parseNum(r[j]);
+        if (d != null && v != null) values.set(d, (values.get(d) || 0) + v);
+      });
+      if (values.size) people.push({ name, values });
+    }
+  }
+  let ppl = people;
+  if (CONFIG.PEOPLE.length) ppl = people.filter(p => CONFIG.PEOPLE.includes(p.name));
+  if (!ppl.length) throw new Error("Found dates, but no columns of step counts next to them.");
+  ppl.forEach((p, i) => p.idx = i);
+  const all = ppl.flatMap(p => [...p.values.keys()]);
+  const first = Math.min(...all), last = Math.max(...all);
+  const days = []; for (let d = first; d <= last; d++) days.push(d);
+  return { days, first, last, people: ppl };
+}
+
+/* ---------- Stats ---------- */
+function rolling(p, n) { // calendar-window mean of the days that have entries
+  const out = new Map();
+  for (const d of state.model.days) {
+    let s = 0, c = 0;
+    for (let k = d - n + 1; k <= d; k++) { const v = p.values.get(k); if (v != null) { s += v; c++; } }
+    out.set(d, c ? s / c : null);
+  }
+  return out;
+}
+function entries(p, from, to) {
+  const out = []; for (let d = from; d <= to; d++) { const v = p.values.get(d); if (v != null) out.push([d, v]); }
+  return out;
+}
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+function weekStart(d) { return d - ((toDate(d).getUTCDay() + 6) % 7); }
+function monthKey(d) { const t = toDate(d); return t.getUTCFullYear() * 12 + t.getUTCMonth(); }
+const monthLabel = k => `${MONTHS[k % 12]} ${Math.floor(k / 12)}`;
+
+function personStats(p, from, to, goal) {
+  const e = entries(p, from, to), vals = e.map(x => x[1]);
+  const s = { n: e.length, total: vals.reduce((a, b) => a + b, 0), avg: mean(vals) };
+  if (e.length) {
+    const mx = e.reduce((a, b) => b[1] > a[1] ? b : a), mn = e.reduce((a, b) => b[1] < a[1] ? b : a);
+    s.max = mx; s.min = mn;
+  }
+  s.hit = vals.filter(v => v >= goal).length;
+  // longest goal streak in range, and current streak ending at the person's latest entry
+  let run = 0; s.longest = 0;
+  for (let d = from; d <= to; d++) { const v = p.values.get(d); run = (v != null && v >= goal) ? run + 1 : 0; s.longest = Math.max(s.longest, run); }
+  const lastDay = Math.max(...p.values.keys()); s.current = 0;
+  for (let d = lastDay; ; d--) { const v = p.values.get(d); if (v != null && v >= goal) s.current++; else break; }
+  // last 7 days vs the 7 before, ending at the range end
+  s.last7 = mean(entries(p, to - 6, to).map(x => x[1]));
+  s.prev7 = mean(entries(p, to - 13, to - 7).map(x => x[1]));
+  return s;
+}
+
+/* ---------- State & UI ---------- */
+const state = { model: null, from: null, to: null, range: CONFIG.DEFAULT_RANGE, rollN: CONFIG.DEFAULT_ROLLING,
+                goal: CONFIG.DEFAULT_GOAL, visible: new Set(), showDaily: true, charts: {}, lastFetch: 0, demo: false };
+
+function csvUrl() {
+  const p = new URLSearchParams(location.search);
+  if (p.get("csv")) return p.get("csv");  // for local testing: ?csv=data.csv
+  if (CONFIG.CSV_URL) return CONFIG.CSV_URL;
+  return `https://docs.google.com/spreadsheets/d/${CONFIG.SHEET_ID}/gviz/tq?tqx=out:csv&headers=1&gid=${CONFIG.GID}`;
+}
+
+async function load(isRefresh) {
+  $("app").classList.add("loading");
+  $("status").textContent = isRefresh ? "Refreshing…" : "Loading…";
+  try {
+    let text;
+    if (state.demo) text = demoCSV();
+    else {
+      const res = await fetch(csvUrl(), { cache: "no-store" });
+      if (!res.ok) throw new Error(`The sheet returned HTTP ${res.status}.`);
+      text = await res.text();
+      if (/^\s*<(!doctype|html)/i.test(text)) throw new Error("Google returned a sign-in page rather than data.");
+    }
+    const model = buildModel(parseCSV(text));
+    const firstLoad = !state.model;
+    const prevLast = state.model?.last;
+    state.model = model;
+    if (firstLoad) model.people.forEach(p => state.visible.add(p.name));
+    else model.people.forEach(p => { if (!state.knownNames?.has(p.name)) state.visible.add(p.name); });
+    state.knownNames = new Set(model.people.map(p => p.name));
+    // Keep a relative range pinned to the newest data; keep custom ranges as they are.
+    if (firstLoad || state.range !== "custom" || state.to === prevLast) applyRange(state.range, false);
+    state.lastFetch = Date.now();
+    $("notice").hidden = true; $("filters").hidden = false; $("content").hidden = false;
+    buildPeopleToggles();
+    render();
+    const t = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    $("status").textContent = `${model.days.length} days · ${label(model.first)} – ${label(model.last)} · updated ${t}`;
+  } catch (err) {
+    console.error(err);
+    showError(err, isRefresh);
+  } finally {
+    $("app").classList.remove("loading");
+  }
+}
+
+function showError(err, isRefresh) {
+  $("status").textContent = isRefresh ? "Refresh failed — showing the last data loaded" : "Couldn't load data";
+  if (isRefresh && state.model) return;
+  const n = $("notice"); n.hidden = false; n.replaceChildren();
+  const h = document.createElement("strong"); h.textContent = "Couldn't read the Google Sheet. ";
+  const msg = document.createElement("span"); msg.textContent = err.message || String(err);
+  const p = document.createElement("div"); p.style.marginTop = "8px";
+  p.innerHTML = `Most often the sheet isn't shared publicly yet. In Google Sheets:
+    <ol><li><b>Share</b> → under <b>General access</b> choose <b>Anyone with the link</b> → role <b>Viewer</b> → Done.</li>
+    <li>Reload this page.</li></ol>
+    If your organisation blocks link sharing, use <b>File → Share → Publish to web</b> → pick the tab → <b>Comma-separated values (.csv)</b>, and paste that link into <code>CSV_URL</code> in <code>index.html</code>.`;
+  const b = document.createElement("button"); b.className = "btn"; b.textContent = "Show demo data instead";
+  b.onclick = () => { state.demo = true; $("demoBanner").hidden = false; load(false); };
+  n.append(h, msg, p, b);
+}
+
+function applyRange(r, doRender = true) {
+  const m = state.model; state.range = r;
+  if (r === "all") { state.from = m.first; state.to = m.last; }
+  else if (r !== "custom") { state.to = m.last; state.from = Math.max(m.first, m.last - (+r) + 1); }
+  $("fromDate").min = $("toDate").min = isoDay(m.first);
+  $("fromDate").max = $("toDate").max = isoDay(m.last);
+  $("fromDate").value = isoDay(state.from); $("toDate").value = isoDay(state.to);
+  document.querySelectorAll("#rangeSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.range === r)));
+  if (doRender) render();
+}
+
+function buildPeopleToggles() {
+  const g = $("peopleGroup");
+  g.querySelectorAll(".person-toggle").forEach(e => e.remove());
+  for (const p of state.model.people) {
+    const lab = document.createElement("label"); lab.className = "person-toggle";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = state.visible.has(p.name);
+    cb.onchange = () => { cb.checked ? state.visible.add(p.name) : state.visible.delete(p.name); render(); };
+    const k = document.createElement("span"); k.className = "key"; k.style.background = seriesColor(p.idx);
+    const t = document.createElement("span"); t.textContent = p.name;
+    lab.append(cb, k, t); g.append(lab);
+  }
+}
+
+/* ---------- Chart helpers ---------- */
+const crosshair = {
+  id: "crosshair",
+  afterDatasetsDraw(chart) {
+    const a = chart.tooltip?.getActiveElements?.(); if (!a || !a.length) return;
+    const x = a[0].element.x, { top, bottom } = chart.chartArea, ctx = chart.ctx;
+    ctx.save(); ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom);
+    ctx.lineWidth = 1; ctx.strokeStyle = css("--axis"); ctx.stroke(); ctx.restore();
+  }
+};
+const goalLine = {
+  id: "goalLine",
+  afterDatasetsDraw(chart, _a, opts) {
+    if (!opts || !opts.value) return;
+    const y = chart.scales.y.getPixelForValue(opts.value), { left, right, top, bottom } = chart.chartArea;
+    if (y < top || y > bottom) return;
+    const ctx = chart.ctx; ctx.save(); ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.strokeStyle = css("--text-2"); ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.setLineDash([]);
+    if (opts.label) { ctx.fillStyle = css("--text-2"); ctx.font = "11px system-ui, sans-serif";
+      ctx.textAlign = "right"; ctx.fillText(`goal ${fmt(opts.value)}`, right - 4, y - 4); }
+    ctx.restore();
+  }
+};
+
+function baseOptions(kind) {
+  const grid = css("--grid"), t2 = css("--text-2"), axis = css("--axis");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { position: "top", align: "start",
+        labels: { color: t2, boxWidth: kind === "line" ? 16 : 12, boxHeight: kind === "line" ? 2 : 12, useBorderRadius: true, borderRadius: 2 } },
+      tooltip: {
+        backgroundColor: css("--surface"), titleColor: css("--text-1"), bodyColor: css("--text-1"),
+        borderColor: css("--border"), borderWidth: 1, padding: 10, usePointStyle: true,
+        filter: it => it.raw != null && !(typeof it.raw === "object" && it.raw.y == null),
+        callbacks: { label: it => `  ${fmt(it.parsed.y)}   ${it.dataset.label}`,
+                     labelColor: it => { const c = String(it.dataset.backgroundColor).slice(0, 7); return { borderColor: c, backgroundColor: c, borderWidth: 2 }; },
+                     labelPointStyle: () => ({ pointStyle: "line", rotation: 0 }) },
+      },
+    },
+    scales: {
+      x: { grid: { display: false }, border: { color: axis }, ticks: { color: t2, autoSkip: true, maxRotation: 0, autoSkipPadding: 14 } },
+      y: { beginAtZero: true, grid: { color: grid }, border: { display: false },
+           ticks: { color: t2, callback: v => v >= 1000 ? `${v / 1000}k` : v } },
+    },
+  };
+}
+function draw(id, config) {
+  if (state.charts[id]) state.charts[id].destroy();
+  state.charts[id] = new Chart($(id), config);
+}
+const barStyle = c => ({ backgroundColor: c, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start",
+                         categoryPercentage: 0.8, barPercentage: 0.92, hoverBackgroundColor: c + "cc" });
+
+/* ---------- Render ---------- */
+function render() {
+  const m = state.model; if (!m) return;
+  const { from, to, goal } = state;
+  const ppl = m.people.filter(p => state.visible.has(p.name));
+  const days = m.days.filter(d => d >= from && d <= to);
+  $("title").textContent = CONFIG.TITLE;
+  $("srcLink").href = `https://docs.google.com/spreadsheets/d/${CONFIG.SHEET_ID}/edit#gid=${CONFIG.GID}`;
+  $("dailySub").textContent = `Thin line: each day's steps. Bold line: ${state.rollN}-day rolling average (mean of the days logged in the last ${state.rollN} calendar days). Dashed: daily goal.`;
+
+  renderKPIs(ppl);
+
+  // Daily + rolling
+  const ds = [];
+  for (const p of ppl) {
+    const c = seriesColor(p.idx), roll = rolling(p, state.rollN);
+    if (state.showDaily) ds.push({ label: `${p.name} (daily)`, data: days.map(d => p.values.get(d) ?? null),
+      borderColor: c + "73", backgroundColor: c, borderWidth: 1.25, pointRadius: days.length > 120 ? 0 : 2,
+      pointHoverRadius: 4, pointBackgroundColor: c + "99", pointBorderWidth: 0, spanGaps: false, tension: 0 });
+    ds.push({ label: `${p.name} (${state.rollN}-day avg)`, data: days.map(d => roll.get(d)),
+      borderColor: c, backgroundColor: c, borderWidth: 2.25, pointRadius: 0, pointHoverRadius: 4, tension: 0.25 });
+  }
+  const o = baseOptions("line");
+  o.plugins.goalLine = { value: goal, label: true };
+  o.plugins.tooltip.callbacks.title = it => longLabel(days[it[0].dataIndex]);
+  draw("cDaily", { type: "line", data: { labels: days.map(label), datasets: ds }, options: o, plugins: [crosshair, goalLine] });
+
+  // Weekly
+  const weeks = [...new Set(days.map(weekStart))];
+  const weekly = ppl.map(p => weeks.map(w => {
+    const e = entries(p, Math.max(w, from), Math.min(w + 6, to)).map(x => x[1]);
+    return { y: mean(e), n: e.length };
+  }));
+  const ow = baseOptions("bar"); ow.plugins.goalLine = { value: goal };
+  ow.plugins.tooltip.callbacks.title = it => `Week of ${longLabel(weeks[it[0].dataIndex])}`;
+  const nDays = it => { const n = it.dataset.counts[it.dataIndex]; return `${n} day${n === 1 ? "" : "s"}`; };
+  ow.plugins.tooltip.callbacks.label = it => `  ${fmt(it.parsed.y)}   ${it.dataset.label}  (${nDays(it)})`;
+  draw("cWeekly", { type: "bar", data: { labels: weeks.map(label),
+    datasets: ppl.map((p, i) => ({ label: p.name, data: weekly[i].map(v => v.y), counts: weekly[i].map(v => v.n), ...barStyle(seriesColor(p.idx)) })) },
+    options: ow, plugins: [goalLine] });
+
+  // Monthly
+  const months = [...new Set(days.map(monthKey))];
+  const mdata = ppl.map(p => months.map(k => {
+    const e = entries(p, from, to).filter(([d]) => monthKey(d) === k).map(x => x[1]);
+    return { y: mean(e), n: e.length };
+  }));
+  const om = baseOptions("bar"); om.plugins.goalLine = { value: goal };
+  om.plugins.tooltip.callbacks.label = it => `  ${fmt(it.parsed.y)}   ${it.dataset.label}  (${nDays(it)})`;
+  draw("cMonthly", { type: "bar", data: { labels: months.map(monthLabel),
+    datasets: ppl.map((p, i) => ({ label: p.name, data: mdata[i].map(v => v.y), counts: mdata[i].map(v => v.n), ...barStyle(seriesColor(p.idx)) })) },
+    options: om, plugins: [goalLine] });
+
+  // Cumulative
+  const oc = baseOptions("line");
+  oc.plugins.tooltip.callbacks.title = it => longLabel(days[it[0].dataIndex]);
+  draw("cCum", { type: "line", data: { labels: days.map(label), datasets: ppl.map(p => {
+    let s = 0; return { label: p.name, data: days.map(d => (s += p.values.get(d) || 0)), borderColor: seriesColor(p.idx),
+      backgroundColor: seriesColor(p.idx), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 };
+  }) }, options: oc, plugins: [crosshair] });
+
+  // Day of week
+  const od = baseOptions("bar"); od.plugins.goalLine = { value: goal };
+  draw("cDow", { type: "bar", data: { labels: DOW, datasets: ppl.map(p => {
+    const buckets = [[], [], [], [], [], [], []];
+    entries(p, from, to).forEach(([d, v]) => buckets[(toDate(d).getUTCDay() + 6) % 7].push(v));
+    return { label: p.name, data: buckets.map(mean), ...barStyle(seriesColor(p.idx)) };
+  }) }, options: od, plugins: [goalLine] });
+
+  // Histogram
+  const allVals = ppl.flatMap(p => entries(p, from, to).map(x => x[1]));
+  const binW = 2000, nb = Math.max(1, Math.ceil(((allVals.length ? Math.max(...allVals) : 0) + 1) / binW));
+  const oh = baseOptions("bar");
+  oh.scales.y.ticks.callback = v => Number.isInteger(v) ? v : "";
+  oh.plugins.tooltip.callbacks.label = it => `  ${it.parsed.y} days   ${it.dataset.label}`;
+  draw("cHist", { type: "bar", data: { labels: Array.from({ length: nb }, (_, i) => `${i * 2}–${i * 2 + 2}k`),
+    datasets: ppl.map(p => { const c = new Array(nb).fill(0);
+      entries(p, from, to).forEach(([, v]) => c[Math.min(nb - 1, Math.floor(v / binW))]++);
+      return { label: p.name, data: c, ...barStyle(seriesColor(p.idx)) }; }) }, options: oh });
+
+  renderH2H(ppl);
+  renderRecords(ppl, months);
+  renderTable(ppl, days);
+}
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function renderKPIs(ppl) {
+  const box = $("kpis"); box.replaceChildren();
+  for (const p of ppl) {
+    const s = personStats(p, state.from, state.to, state.goal);
+    const card = el("div", "card");
+    const head = el("div", "kpi-head"); const k = el("span", "key"); k.style.background = seriesColor(p.idx);
+    head.append(k, el("h2", null, p.name), el("span", "muted small", `${s.n} days logged in range`));
+    const g = el("div", "kpi-grid");
+    const add = (v, l, d, dcls) => { const c = el("div", "kpi"); c.append(el("div", "v", v), el("div", "l", l)); if (d) c.append(el("div", "d " + (dcls || ""), d)); g.append(c); };
+    add(fmt(s.avg), "average / day");
+    add(fmt(s.total), "total steps");
+    let delta = null, dcls = "";
+    if (s.last7 != null && s.prev7) { const pct = (s.last7 - s.prev7) / s.prev7 * 100; delta = `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct).toFixed(0)}% vs previous 7`; dcls = pct >= 0 ? "up" : "down"; }
+    add(fmt(s.last7), "last 7 days avg", delta, dcls);
+    add(s.max ? fmt(s.max[1]) : "–", "best day", s.max ? longLabel(s.max[0]) : "");
+    add(s.min ? fmt(s.min[1]) : "–", "lowest day", s.min ? longLabel(s.min[0]) : "");
+    add(s.n ? `${Math.round(s.hit / s.n * 100)}%` : "–", `days ≥ ${fmt(state.goal)}`, `${s.hit} of ${s.n} days`);
+    add(String(s.current), "current goal streak", "days in a row, to latest entry");
+    add(String(s.longest), "longest streak in range", "days in a row ≥ goal");
+    add(s.avg != null ? `${(s.total / 1312).toFixed(0)} km` : "–", "approx. distance", "at ~0.76 m per step");
+    card.append(head, g); box.append(card);
+  }
+}
+
+function renderH2H(ppl) {
+  const card = $("h2hCard"), box = $("h2h");
+  if (ppl.length !== 2) { card.hidden = true; return; }
+  card.hidden = false; box.replaceChildren();
+  const [a, b] = ppl; let wa = 0, wb = 0, tie = 0, sa = 0, sb = 0;
+  for (let d = state.from; d <= state.to; d++) {
+    const va = a.values.get(d), vb = b.values.get(d);
+    if (va == null || vb == null) continue;
+    sa += va; sb += vb; if (va > vb) wa++; else if (vb > va) wb++; else tie++;
+  }
+  const n = wa + wb + tie;
+  if (!n) { box.append(el("span", "muted", "No days where both logged steps in this range.")); return; }
+  const stat = (p, w) => { const d = el("div"); const k = el("span", "key"); k.style.background = seriesColor(p.idx);
+    const t = el("div", "muted small"); t.append(k, document.createTextNode(` ${p.name}`));
+    d.append(el("div", "big", `${w}`), t, el("div", "muted small", `days won of ${n}`)); return d; };
+  const bar = el("div", "bar100");
+  [[wa, seriesColor(a.idx), a.name], [tie, css("--axis"), "tied"], [wb, seriesColor(b.idx), b.name]].forEach(([v, c, name]) => {
+    if (!v) return; const s = el("div"); s.style.flex = v; s.style.background = c; s.title = `${name}: ${v} days`; bar.append(s); });
+  const gap = el("div"); const lead = sa >= sb ? a : b;
+  gap.append(el("div", "big", fmt(Math.abs(sa - sb) / n)), el("div", "muted small", `${lead.name} ahead per shared day on average`));
+  box.append(stat(a, wa), bar, stat(b, wb), gap);
+}
+
+function renderRecords(ppl, months) {
+  const t = el("table"), hr = el("tr"); hr.append(el("th", null, "Month"));
+  ppl.forEach(p => { hr.append(el("th", null, `${p.name} best`), el("th", null, `${p.name} lowest`)); });
+  const thead = el("thead"); thead.append(hr); t.append(thead); const tb = el("tbody");
+  [...months].reverse().forEach(k => {
+    const tr = el("tr"); tr.append(el("td", null, monthLabel(k)));
+    ppl.forEach(p => {
+      const e = entries(p, state.from, state.to).filter(([d]) => monthKey(d) === k);
+      if (!e.length) { tr.append(el("td", null, "–"), el("td", null, "–")); return; }
+      const mx = e.reduce((x, y) => y[1] > x[1] ? y : x), mn = e.reduce((x, y) => y[1] < x[1] ? y : x);
+      const td1 = el("td", null, fmt(mx[1])); td1.title = longLabel(mx[0]);
+      const td2 = el("td", null, fmt(mn[1])); td2.title = longLabel(mn[0]);
+      tr.append(td1, td2);
+    });
+    tb.append(tr);
+  });
+  t.append(tb); $("recordsTable").replaceChildren(t);
+}
+
+function renderTable(ppl, days) {
+  const rolls = ppl.map(p => rolling(p, state.rollN));
+  const t = el("table"), hr = el("tr"); hr.append(el("th", null, "Date"));
+  ppl.forEach(p => hr.append(el("th", null, p.name), el("th", null, `${state.rollN}-day avg`)));
+  const thead = el("thead"); thead.append(hr); t.append(thead); const tb = el("tbody");
+  [...days].reverse().forEach(d => {
+    const tr = el("tr"); tr.append(el("td", null, longLabel(d)));
+    ppl.forEach((p, i) => { const v = p.values.get(d); tr.append(el("td", null, v == null ? "" : fmt(v)), el("td", "muted", fmt(rolls[i].get(d)))); });
+    tb.append(tr);
+  });
+  t.append(tb); $("dataTable").replaceChildren(t);
+  $("dlBtn").onclick = () => {
+    const q = s => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    const lines = [["Date", ...ppl.flatMap(p => [p.name, `${p.name} ${state.rollN}-day avg`])].map(q).join(",")];
+    days.forEach(d => lines.push([isoDay(d), ...ppl.flatMap((p, i) => [p.values.get(d) ?? "", rolls[i].get(d) != null ? Math.round(rolls[i].get(d)) : ""])].join(",")));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    a.download = `steps_${isoDay(state.from)}_to_${isoDay(state.to)}.csv`; a.click();
+  };
+}
+
+/* ---------- Demo data (only used when you click "Show demo data") ---------- */
+function demoCSV() {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const end = Math.floor(Date.now() / DAY), start = end - 240, lines = ["Date,Alex,Sam"];
+  for (let d = start; d <= end; d++) {
+    const t = toDate(d), wk = (t.getUTCDay() + 6) % 7 >= 5;
+    const a = Math.round(8500 + 2500 * Math.sin(d / 40) + (wk ? 3000 : 0) + (rnd() - 0.5) * 6000);
+    const b = Math.round(10500 + (wk ? -1500 : 600) + (rnd() - 0.5) * 7000);
+    lines.push(`${String(t.getUTCDate()).padStart(2, "0")}/${String(t.getUTCMonth() + 1).padStart(2, "0")}/${t.getUTCFullYear()},${rnd() < 0.03 ? "" : Math.max(800, a)},${rnd() < 0.03 ? "" : Math.max(800, b)}`);
+  }
+  return lines.join("\n");
+}
+
+/* ---------- Wire up ---------- */
+document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => applyRange(b.dataset.range));
+function customRange() {
+  const f = $("fromDate").value, t = $("toDate").value; if (!f || !t) return;
+  let a = parseDate(f), b = parseDate(t); if (a > b) [a, b] = [b, a];
+  state.from = Math.max(a, state.model.first); state.to = Math.min(b, state.model.last); applyRange("custom");
+}
+$("fromDate").onchange = customRange; $("toDate").onchange = customRange;
+$("rollN").value = state.rollN; $("goal").value = state.goal;
+$("rollN").onchange = () => { state.rollN = Math.min(60, Math.max(2, parseInt($("rollN").value) || 5)); $("rollN").value = state.rollN; render(); };
+$("goal").onchange = () => { state.goal = Math.max(0, parseInt($("goal").value) || 0); render(); };
+$("showDaily").onchange = () => { state.showDaily = $("showDaily").checked; render(); };
+$("refreshBtn").onclick = () => load(true);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { buildPeopleToggles(); render(); });
+Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+const every = CONFIG.AUTO_REFRESH_MINUTES * 60000;
+setInterval(() => { if (document.visibilityState === "visible" && !state.demo) load(true); }, every);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.model && !state.demo && Date.now() - state.lastFetch > every / 2) load(true);
+});
+if (new URLSearchParams(location.search).has("demo")) { state.demo = true; $("demoBanner").hidden = false; }
+load(false);
+</script>
+</body>
+</html>
